@@ -1,0 +1,25 @@
+name: OpalTest
+options:
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  OpalTest:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - OpalTest
+    entitlements:
+      path: OpalTest/OpalTest.entitlements
+    info:
+      path: OpalTest/Info.plist
+      properties:
+        CFBundleDisplayName: OpalTest
+        UILaunchScreen: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.personal.opaltest
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"
