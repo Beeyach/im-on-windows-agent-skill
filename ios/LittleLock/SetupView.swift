@@ -1,12 +1,13 @@
 import SwiftUI
+import FamilyControls
 
 struct SetupView: View {
     @EnvironmentObject var store: LockStore
 
     @State private var showPicker = false
     @State private var showCodeKeypad = false
-    @State private var showGuide = false
-    @State private var trapsWired = false
+    @State private var authError: String?
+    @State private var authInFlight = false
 
     var body: some View {
         ZStack {
@@ -30,55 +31,54 @@ struct SetupView: View {
                         Text("Ten minutes, once.")
                             .font(quicksand(27))
                             .foregroundColor(Pal.ink)
-                        Text("Then it just guards. Three steps, one of them his.")
+                        Text("Then it just guards. Three little steps.")
                             .font(.system(size: 13.5, weight: .semibold, design: .rounded))
                             .foregroundColor(Pal.ink2)
                     }
 
                     stepCard(
                         number: 1,
-                        done: !store.selected.isEmpty,
-                        title: "Pick your apps",
-                        detail: store.selected.isEmpty
-                            ? "Choose what goes in the lockbox."
-                            : "\(store.selected.count) in the lockbox",
-                        buttonLabel: store.selected.isEmpty ? "Choose apps" : "Change picks"
-                    ) { showPicker = true }
+                        done: store.authorized,
+                        title: "Let Little Lock guard",
+                        detail: store.authorized
+                            ? "Screen Time access granted."
+                            : "Give it permission to lock apps — that's Apple's real shield, not a workaround.",
+                        buttonLabel: authInFlight ? "Asking…" : (store.authorized ? "Granted" : "Grant access")
+                    ) {
+                        Task {
+                            authInFlight = true
+                            authError = await store.requestAuthorization()
+                            authInFlight = false
+                        }
+                    }
+
+                    if let authError {
+                        Text(authError)
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .foregroundColor(Color(hex: 0xB3566B))
+                            .padding(.horizontal, 4)
+                    }
 
                     stepCard(
                         number: 2,
+                        done: store.hasApps,
+                        title: "Pick your apps",
+                        detail: store.hasApps
+                            ? "\(store.appCount) in the lockbox"
+                            : "Choose from your real apps — Little Lock shows every app on this phone.",
+                        buttonLabel: store.hasApps ? "Change picks" : "Choose apps",
+                        disabled: !store.authorized
+                    ) { showPicker = true }
+
+                    stepCard(
+                        number: 3,
                         done: store.hasCode,
                         title: "He sets the secret code",
                         detail: store.hasCode
                             ? "Code set. Even we can't read it back."
-                            : "Hand the phone over. He types a six-digit code twice, you look away. Little Lock keeps it scrambled — even we can't read it back.",
+                            : "Hand the phone over. He types a six-digit code twice, you look away.",
                         buttonLabel: store.hasCode ? "Change code" : "Hand it over now"
                     ) { showCodeKeypad = true }
-
-                    stepCard(
-                        number: 3,
-                        done: trapsWired,
-                        title: "Wire up the traps",
-                        detail: "One Shortcuts automation per app bounces you into Little Lock when temptation opens. Recipe inside.",
-                        buttonLabel: trapsWired ? "Review guide" : "Show me how"
-                    ) { showGuide = true }
-
-                    if !trapsWired {
-                        Button {
-                            trapsWired = true
-                        } label: {
-                            Text("I've made the automations")
-                                .font(.system(size: 13, weight: .heavy, design: .rounded))
-                                .foregroundColor(Pal.lavText)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .background(
-                                    Capsule()
-                                        .fill(Pal.lavPale)
-                                        .overlay(Capsule().stroke(Pal.lavBorder, lineWidth: 1.5))
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
 
                     if ready {
                         Button {
@@ -107,7 +107,7 @@ struct SetupView: View {
                         Image(systemName: "checkmark.shield")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundColor(Pal.pos)
-                        Text("Rescue promise: nothing here can brick your phone. Deleting the app or its automations always frees you — which is also why his Screen Time passcode matters for the strict version someday.")
+                        Text("Make it truly locked: have him also set the iPhone's Screen Time passcode (Settings → Screen Time) — then Little Lock can't be deleted or its access revoked without his code either. His passcode is also the always-there rescue if anything breaks.")
                             .font(.system(size: 12, weight: .semibold, design: .rounded))
                             .foregroundColor(Color(hex: 0x3D7A5C))
                     }
@@ -125,9 +125,7 @@ struct SetupView: View {
                 .padding(.bottom, 24)
             }
         }
-        .sheet(isPresented: $showPicker) {
-            PickerView().environmentObject(store)
-        }
+        .familyActivityPicker(isPresented: $showPicker, selection: $store.selection)
         .sheet(isPresented: $showCodeKeypad) {
             KeypadView(
                 purpose: .setCode,
@@ -136,13 +134,10 @@ struct SetupView: View {
             ) { _ in }
             .environmentObject(store)
         }
-        .sheet(isPresented: $showGuide) {
-            AutomationGuideView().environmentObject(store)
-        }
     }
 
     private var ready: Bool {
-        !store.selected.isEmpty && store.hasCode && trapsWired
+        store.authorized && store.hasApps && store.hasCode
     }
 
     private func stepCard(
@@ -151,6 +146,7 @@ struct SetupView: View {
         title: String,
         detail: String,
         buttonLabel: String,
+        disabled: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
         HStack(alignment: .top, spacing: 12) {
@@ -174,7 +170,6 @@ struct SetupView: View {
                 Text(title)
                     .font(.system(size: 15, weight: .heavy, design: .rounded))
                     .foregroundColor(Pal.ink)
-                    .strikethrough(done && number == 1)
                 Text(detail)
                     .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                     .foregroundColor(Pal.ink2)
@@ -191,6 +186,8 @@ struct SetupView: View {
                         )
                 }
                 .buttonStyle(.plain)
+                .disabled(disabled)
+                .opacity(disabled ? 0.4 : 1)
             }
             Spacer(minLength: 0)
         }

@@ -1,5 +1,7 @@
 import SwiftUI
 import CryptoKit
+import FamilyControls
+import ManagedSettings
 
 // Pocketbook palette, lifted from budget-tracker/src/styles.css
 enum Pal {
@@ -23,10 +25,7 @@ enum Pal {
     static let labelLav = Color(hex: 0xA08CC9)
     static let posSoft = Color(hex: 0xDDF0E6)
     static let pos = Color(hex: 0x47815F)
-    static let powderDeep = Color(hex: 0x87B6D9)
-    static let butterSoft = Color(hex: 0xFAF0CD)
     static let butterDeep = Color(hex: 0xD9AE7C)
-    static let mint = Color(hex: 0x8CC3A7)
 }
 
 extension Color {
@@ -43,76 +42,70 @@ func quicksand(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font {
     .system(size: size, weight: weight, design: .rounded)
 }
 
-struct CatalogApp: Identifiable, Hashable {
-    let id: String
-    let name: String
-    let initials: String
-    let scheme: String
-    let tint: Color
-
-    static let all: [CatalogApp] = [
-        CatalogApp(id: "instagram", name: "Instagram", initials: "Ig", scheme: "instagram://", tint: Pal.blushDeep),
-        CatalogApp(id: "tiktok", name: "TikTok", initials: "Tt", scheme: "tiktok://", tint: Pal.lavDeep),
-        CatalogApp(id: "youtube", name: "YouTube", initials: "Yt", scheme: "youtube://", tint: Pal.powderDeep),
-        CatalogApp(id: "facebook", name: "Facebook", initials: "Fb", scheme: "fb://", tint: Pal.mint),
-        CatalogApp(id: "threads", name: "Threads", initials: "Th", scheme: "barcelona://", tint: Pal.blushDeep),
-        CatalogApp(id: "reddit", name: "Reddit", initials: "Rd", scheme: "reddit://", tint: Pal.butterDeep),
-        CatalogApp(id: "netflix", name: "Netflix", initials: "Nf", scheme: "nflx://", tint: Pal.lavDeep),
-    ]
-
-    static func by(id: String) -> CatalogApp? { all.first { $0.id == id } }
-}
-
+@MainActor
 final class LockStore: ObservableObject {
-    @Published var codeSalt: String { didSet { save() } }
-    @Published var codeHash: String { didSet { save() } }
-    @Published var selected: Set<String> { didSet { save() } }
-    @Published var guardingSince: Date? { didSet { save() } }
-    @Published var unlockUntil: Date? { didSet { save() } }
-    @Published var setupDone: Bool { didSet { save() } }
-
-    // set when opened via littlelock://blocked?app=<id>
-    @Published var pendingAppID: String?
+    @Published var authorized = false
+    @Published var selection = FamilyActivitySelection() { didSet { saveSelection() } }
+    @Published var codeSalt: String { didSet { d.set(codeSalt, forKey: "codeSalt") } }
+    @Published var codeHash: String { didSet { d.set(codeHash, forKey: "codeHash") } }
+    @Published var guarding: Bool { didSet { d.set(guarding, forKey: "guarding"); reconcileShield() } }
+    @Published var guardingSince: Date? { didSet { d.set(guardingSince, forKey: "guardingSince") } }
+    @Published var unlockUntil: Date? { didSet { d.set(unlockUntil, forKey: "unlockUntil"); reconcileShield() } }
+    @Published var setupDone: Bool { didSet { d.set(setupDone, forKey: "setupDone") } }
 
     private let d = UserDefaults.standard
+    private let store = ManagedSettingsStore()
 
     init() {
         codeSalt = d.string(forKey: "codeSalt") ?? ""
         codeHash = d.string(forKey: "codeHash") ?? ""
-        selected = Set(d.stringArray(forKey: "selected") ?? [])
+        guarding = d.bool(forKey: "guarding")
         guardingSince = d.object(forKey: "guardingSince") as? Date
         unlockUntil = d.object(forKey: "unlockUntil") as? Date
         setupDone = d.bool(forKey: "setupDone")
+
+        if let data = d.data(forKey: "selection"),
+           let saved = try? JSONDecoder().decode(FamilyActivitySelection.self, from: data) {
+            selection = saved
+        }
+        authorized = AuthorizationCenter.shared.authorizationStatus == .approved
     }
 
-    private func save() {
-        d.set(codeSalt, forKey: "codeSalt")
-        d.set(codeHash, forKey: "codeHash")
-        d.set(Array(selected), forKey: "selected")
-        d.set(guardingSince, forKey: "guardingSince")
-        d.set(unlockUntil, forKey: "unlockUntil")
-        d.set(setupDone, forKey: "setupDone")
+    // MARK: authorization
+
+    func requestAuthorization() async -> String? {
+        do {
+            try await AuthorizationCenter.shared.requestAuthorization(for: .individual)
+            authorized = AuthorizationCenter.shared.authorizationStatus == .approved
+            return nil
+        } catch {
+            authorized = false
+            return "\(error)"
+        }
     }
+
+    // MARK: derived
 
     var hasCode: Bool { !codeHash.isEmpty }
+    var hasApps: Bool { !selection.applicationTokens.isEmpty || !selection.categoryTokens.isEmpty }
+    var appCount: Int { selection.applicationTokens.count + selection.categoryTokens.count }
 
     var isUnlocked: Bool {
         if let until = unlockUntil { return until > Date() }
         return false
     }
 
+    var isShielding: Bool { guarding && !isUnlocked && hasApps }
+
     var dayCount: Int {
         guard let since = guardingSince else { return 0 }
         return (Calendar.current.dateComponents([.day], from: since, to: Date()).day ?? 0) + 1
     }
 
-    var selectedApps: [CatalogApp] {
-        CatalogApp.all.filter { selected.contains($0.id) }
-    }
+    // MARK: code (salted SHA-256, no recovery)
 
     private func hash(_ code: String, salt: String) -> String {
-        let data = Data((salt + code).utf8)
-        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        SHA256.hash(data: Data((salt + code).utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
     func setCode(_ code: String) {
@@ -126,8 +119,21 @@ final class LockStore: ObservableObject {
         return hash(code, salt: codeSalt) == codeHash
     }
 
-    func unlock(minutes: Int) {
-        unlockUntil = Date().addingTimeInterval(TimeInterval(minutes * 60))
+    // MARK: guarding
+
+    func startGuarding() {
+        if guardingSince == nil { guardingSince = Date() }
+        unlockUntil = nil
+        guarding = true
+    }
+
+    func unlock(minutes: Int?) {
+        if let minutes {
+            unlockUntil = Date().addingTimeInterval(TimeInterval(minutes * 60))
+        } else {
+            // open until she locks it back up
+            unlockUntil = Date().addingTimeInterval(60 * 60 * 24 * 365)
+        }
     }
 
     func relock() {
@@ -136,16 +142,28 @@ final class LockStore: ObservableObject {
 
     func finishSetup() {
         setupDone = true
-        if guardingSince == nil { guardingSince = Date() }
+        startGuarding()
     }
 
-    func handle(url: URL) {
-        guard url.scheme == "littlelock" else { return }
-        let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        if let id = comps?.queryItems?.first(where: { $0.name == "app" })?.value {
-            pendingAppID = id
+    // Called on foreground + whenever guarding/unlock/selection change:
+    // the ManagedSettingsStore is the real OS-level shield.
+    func reconcileShield() {
+        guard authorized else { return }
+        if isShielding {
+            store.shield.applications = selection.applicationTokens.isEmpty ? nil : selection.applicationTokens
+            store.shield.applicationCategories = selection.categoryTokens.isEmpty
+                ? nil
+                : .specific(selection.categoryTokens)
         } else {
-            pendingAppID = selected.first
+            store.shield.applications = nil
+            store.shield.applicationCategories = nil
         }
+    }
+
+    private func saveSelection() {
+        if let data = try? JSONEncoder().encode(selection) {
+            d.set(data, forKey: "selection")
+        }
+        reconcileShield()
     }
 }

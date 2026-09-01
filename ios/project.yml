@@ -2,6 +2,11 @@ name: LittleLock
 options:
   deploymentTarget:
     iOS: "16.0"
+settings:
+  base:
+    # Fill in Bill's Apple Developer Team ID (Developer portal → Membership),
+    # or just pick his team in Xcode's Signing & Capabilities tab.
+    DEVELOPMENT_TEAM: ""
 targets:
   LittleLock:
     type: application
@@ -16,14 +21,10 @@ targets:
       properties:
         CFBundleDisplayName: Little Lock
         UILaunchScreen: {}
-        CFBundleURLTypes:
-          - CFBundleURLName: com.personal.opaltest
-            CFBundleURLSchemes: [littlelock]
-        LSApplicationQueriesSchemes: [instagram, tiktok, youtube, fb, barcelona, reddit, nflx, shortcuts]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.personal.opaltest
-        MARKETING_VERSION: "0.2.1"
+        MARKETING_VERSION: "0.3.0"
         CURRENT_PROJECT_VERSION: "1"
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1"

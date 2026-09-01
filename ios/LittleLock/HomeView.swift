@@ -1,15 +1,13 @@
 import SwiftUI
+import FamilyControls
 
 struct HomeView: View {
     @EnvironmentObject var store: LockStore
-    @Environment(\.openURL) private var openURL
 
     @State private var editKeypad = false
     @State private var unlockKeypad = false
     @State private var showDurations = false
     @State private var showPicker = false
-    @State private var showGuide = false
-    @State private var showTest = false
 
     var body: some View {
         ZStack {
@@ -26,6 +24,8 @@ struct HomeView: View {
                 .padding(.bottom, 24)
             }
         }
+        .onAppear { store.reconcileShield() }
+        .familyActivityPicker(isPresented: $showPicker, selection: $store.selection)
         .sheet(isPresented: $editKeypad) {
             KeypadView(
                 purpose: .verify,
@@ -46,19 +46,11 @@ struct HomeView: View {
             }
             .environmentObject(store)
         }
-        .sheet(isPresented: $showPicker) {
-            PickerView().environmentObject(store)
-        }
-        .sheet(isPresented: $showGuide) {
-            AutomationGuideView().environmentObject(store)
-        }
-        .sheet(isPresented: $showTest) {
-            EntitlementTestView()
-        }
         .confirmationDialog("Open everything for…", isPresented: $showDurations, titleVisibility: .visible) {
             Button("15 minutes") { store.unlock(minutes: 15) }
             Button("30 minutes") { store.unlock(minutes: 30) }
             Button("1 hour") { store.unlock(minutes: 60) }
+            Button("Until I lock it back") { store.unlock(minutes: nil) }
             Button("Cancel", role: .cancel) {}
         }
     }
@@ -75,20 +67,6 @@ struct HomeView: View {
                     .foregroundColor(Pal.ink2)
             }
             Spacer()
-            Menu {
-                Button("Shortcuts guide") { showGuide = true }
-                Button("Screen Time test") { showTest = true }
-            } label: {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundColor(Pal.ink2)
-                    .frame(width: 44, height: 44)
-                    .background(
-                        Circle()
-                            .fill(Pal.card)
-                            .overlay(Circle().stroke(Pal.border, lineWidth: 1.5))
-                    )
-            }
         }
         .padding(.horizontal, 4)
     }
@@ -100,19 +78,19 @@ struct HomeView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "sparkles")
                             .font(.system(size: 11, weight: .bold))
-                        Text(store.isUnlocked ? "OPEN FOR NOW" : "GUARDING")
+                        Text(store.isShielding ? "GUARDING" : "OPEN FOR NOW")
                             .font(.system(size: 12, weight: .heavy, design: .rounded))
                             .kerning(0.6)
                     }
                     .foregroundColor(Pal.labelLav)
 
-                    Text(store.isUnlocked ? "Lockbox open" : "\(store.selected.count) apps locked")
+                    Text(store.isShielding ? "\(store.appCount) apps locked" : "Lockbox open")
                         .font(quicksand(31))
                         .foregroundColor(Pal.ink)
 
                     HStack(spacing: 7) {
                         Circle()
-                            .fill(store.isUnlocked ? Pal.butterDeep : Pal.pos)
+                            .fill(store.isShielding ? Pal.pos : Pal.butterDeep)
                             .frame(width: 8, height: 8)
                         Text(statusLine)
                             .font(.system(size: 12.5, weight: .bold, design: .rounded))
@@ -121,7 +99,7 @@ struct HomeView: View {
                     .padding(.top, 3)
                 }
                 Spacer()
-                LockMark(size: 84, animated: !store.isUnlocked)
+                LockMark(size: 84, animated: store.isShielding)
             }
 
             HStack {
@@ -170,35 +148,38 @@ struct HomeView: View {
                 .buttonStyle(.plain)
             }
 
-            if store.selectedApps.isEmpty {
+            // The real system picker returns opaque tokens (no readable names or
+            // icons outside a Label(token)); we show the honest count plus the
+            // real app labels iOS renders for us.
+            if store.hasApps {
+                VStack(spacing: 8) {
+                    ForEach(Array(store.selection.applicationTokens), id: \.self) { token in
+                        HStack(spacing: 11) {
+                            Label(token)
+                                .labelStyle(.titleAndIcon)
+                                .font(.system(size: 14, weight: .heavy, design: .rounded))
+                                .foregroundColor(Pal.ink)
+                            Spacer()
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 12))
+                                .foregroundColor(Pal.blushDeep)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    if !store.selection.categoryTokens.isEmpty {
+                        HStack {
+                            Text("+ \(store.selection.categoryTokens.count) whole categories")
+                                .font(.system(size: 12.5, weight: .bold, design: .rounded))
+                                .foregroundColor(Pal.lavText)
+                            Spacer()
+                        }
+                    }
+                }
+            } else {
                 Text("Nothing yet — tap edit to fill the lockbox.")
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundColor(Pal.ink3)
                     .padding(.vertical, 8)
-            } else {
-                let cols = [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())]
-                LazyVGrid(columns: cols, spacing: 9) {
-                    ForEach(store.selectedApps) { app in
-                        VStack(spacing: 5) {
-                            Text(app.initials)
-                                .font(.system(size: 11, weight: .heavy, design: .rounded))
-                                .foregroundColor(.white)
-                                .frame(width: 34, height: 34)
-                                .background(RoundedRectangle(cornerRadius: 12).fill(app.tint))
-                            Text(app.name)
-                                .font(.system(size: 11, weight: .heavy, design: .rounded))
-                                .foregroundColor(Pal.ink)
-                                .lineLimit(1)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(
-                            RoundedRectangle(cornerRadius: 16)
-                                .fill(app.tint.opacity(0.14))
-                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(app.tint.opacity(0.35), lineWidth: 1.5))
-                        )
-                    }
-                }
             }
         }
         .padding(16)
@@ -212,64 +193,54 @@ struct HomeView: View {
 
     private var actions: some View {
         VStack(spacing: 10) {
-            if store.isUnlocked {
+            if store.isShielding {
+                Button {
+                    unlockKeypad = true
+                } label: {
+                    actionLabel(icon: "key", text: "Unlock — hand him the phone")
+                }
+                .buttonStyle(.plain)
+                Text("only his code opens the lockbox")
+                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                    .foregroundColor(Pal.ink3)
+            } else {
                 Button {
                     store.relock()
                 } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "lock")
-                            .font(.system(size: 16, weight: .semibold))
-                        Text("Lock it back up now")
-                            .font(.system(size: 15.5, weight: .heavy, design: .rounded))
-                    }
-                    .foregroundColor(Pal.blushText)
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(
-                        Capsule()
-                            .fill(Pal.blush)
-                            .overlay(Capsule().stroke(Pal.blushBorder, lineWidth: 1.5))
-                            .shadow(color: Pal.blushBorder, radius: 0, y: 3)
-                    )
+                    actionLabel(icon: "lock", text: "Lock it back up now")
                 }
                 .buttonStyle(.plain)
-
-                if let until = store.unlockUntil {
+                if let until = store.unlockUntil, until < Date().addingTimeInterval(60 * 60 * 24) {
                     Text("locks itself again at \(until.formatted(date: .omitted, time: .shortened))")
                         .font(.system(size: 11.5, weight: .bold, design: .rounded))
                         .foregroundColor(Pal.ink3)
                 }
-            } else {
-                Button {
-                    unlockKeypad = true
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "key")
-                            .font(.system(size: 16, weight: .semibold))
-                        Text("Unlock — hand him the phone")
-                            .font(.system(size: 15.5, weight: .heavy, design: .rounded))
-                    }
-                    .foregroundColor(Pal.blushText)
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(
-                        Capsule()
-                            .fill(Pal.blush)
-                            .overlay(Capsule().stroke(Pal.blushBorder, lineWidth: 1.5))
-                            .shadow(color: Pal.blushBorder, radius: 0, y: 3)
-                    )
-                }
-                .buttonStyle(.plain)
-
-                Text("only his code opens the lockbox")
-                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
-                    .foregroundColor(Pal.ink3)
             }
         }
     }
 
+    private func actionLabel(icon: String, text: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .semibold))
+            Text(text)
+                .font(.system(size: 15.5, weight: .heavy, design: .rounded))
+        }
+        .foregroundColor(Pal.blushText)
+        .frame(maxWidth: .infinity, minHeight: 54)
+        .background(
+            Capsule()
+                .fill(Pal.blush)
+                .overlay(Capsule().stroke(Pal.blushBorder, lineWidth: 1.5))
+                .shadow(color: Pal.blushBorder, radius: 0, y: 3)
+        )
+    }
+
     private var statusLine: String {
-        if store.isUnlocked, let until = store.unlockUntil {
+        if store.isUnlocked, let until = store.unlockUntil, until < Date().addingTimeInterval(60 * 60 * 24) {
             return "open until \(until.formatted(date: .omitted, time: .shortened))"
         }
+        if store.isUnlocked { return "open until you lock it" }
         if let since = store.guardingSince {
             return "guarding since \(since.formatted(date: .abbreviated, time: .omitted))"
         }

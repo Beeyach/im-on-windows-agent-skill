@@ -1,46 +1,52 @@
 # Little Lock 🔒
 
-A personal app blocker with a husband-held unlock code, styled after
-Pocketbook (cute pastel stationery: Nunito-ish rounded type, cream paper,
-washi cards, pink 3D buttons, kawaii padlock with bow and sparkles).
+A personal app blocker with a husband-held unlock code, styled after Pocketbook
+(cute pastel stationery, kawaii padlock with a bow and sparkles).
 
-## Current edition: Shortcuts-bounce (works via Signulous)
+## v0.3 — the real shield (needs a paid Apple Developer team)
 
-The Signulous entitlement test came back **FAIL** — their signing can't carry
-`com.apple.developer.family-controls`, so the true OS-level shield needs a
-real Apple Developer account. Until then, Little Lock v0.2 blocks with the
-"one sec" mechanic:
+Now that the app signs under a real Apple Developer account, Little Lock uses
+Apple's actual Screen Time API instead of the old Shortcuts bounce:
 
-1. A Shortcuts automation ("When Instagram opens → Open URL
-   `littlelock://blocked?app=instagram`") bounces you into Little Lock.
-2. Little Lock shows the lock screen. Only the husband's six-digit code
-   (stored salted+hashed, no recovery) opens a timed unlock window
-   (15 min / 30 min / 1 hour), then everything bounces again.
-3. In-app setup walks through picking apps, him setting the code, and the
-   per-app automation recipes.
+- **Grant access** — `FamilyControls` `.individual` authorization.
+- **Pick apps** — Apple's real `FamilyActivityPicker`: every app on the phone,
+  real names and icons, no hardcoded list.
+- **The real grey shield** — `ManagedSettings` shields the chosen apps at the OS
+  level. Opening one shows Apple's block screen, not a bounce.
+- **His code lifts it** — a six-digit code (salted SHA-256, no recovery) opens a
+  timed window (15 / 30 / 60 min, or until you lock it back). Editing the
+  lockbox needs the code too.
 
-Honest limit: this edition is friction, not a fortress — automations live in
-the Shortcuts app outside his code. The real shield arrives the moment the
-app is signed by an account that can hold the Family Controls entitlement
-(the old test lives on under the gear menu → "Screen Time test").
+Make it truly escape-proof: also set the iPhone's **Screen Time passcode**
+(Settings → Screen Time) to his code — then Little Lock can't be deleted or its
+access revoked without him, and that passcode is the always-there rescue.
 
-## Build → sign → install
+## Build & run (on the Mac, from Xcode)
 
 ```bash
-cd ios && ./make_unsigned_ipa.sh
+cd ios && brew install xcodegen   # once
+xcodegen generate                 # writes LittleLock.xcodeproj
+open LittleLock.xcodeproj
 ```
 
-Upload `LittleLock-unsigned.ipa` to Signulous, sign, install **over** the
-existing app (never delete it — same bundle id `com.personal.opaltest` keeps
-your data across every re-sign; the bundle id keeps its original spelling on
-purpose and forever, even though everything else is named LittleLock now).
+In Xcode:
+1. Select the **LittleLock** target → **Signing & Capabilities**.
+2. **Team** → pick Bill's team (he must have added your Apple ID to his
+   Developer account, or you sign in with the account that can use it).
+3. Confirm the **Family Controls** capability is listed (the entitlement file
+   already declares it).
+4. Plug in the iPhone, pick it as the run destination, press **Run**.
 
-## Files
+No Signulous, no re-signing every year from a service — a development build off a
+real team is valid and installs straight to the phone. `make_unsigned_ipa.sh`
+is kept only for the old service-signing path and isn't needed here.
 
-- `project.yml` — XcodeGen definition (registers the `littlelock://` URL
-  scheme the automations call)
-- `LittleLock/` — SwiftUI sources: `Store.swift` (state + Pocketbook palette),
-  `LockMark.swift` (the kawaii padlock), `HomeView`, `BlockedView`,
-  `KeypadView`, `PickerView`, `SetupView`, `EntitlementTestView`
-- `make_unsigned_ipa.sh` — builds the IPA with the entitlement ad-hoc-baked
-  in, ready for any signing service
+The bundle id stays `com.personal.opaltest` forever so app data survives
+rebuilds.
+
+## Not yet in this build (next commit)
+
+- **Scheduling** ("guard 9–6 automatically") — needs a `DeviceActivityMonitor`
+  app-extension target; that's the next milestone now that real signing works.
+- **A branded grey shield** — a `ShieldConfiguration` extension to make Apple's
+  block screen match Little Lock's look.

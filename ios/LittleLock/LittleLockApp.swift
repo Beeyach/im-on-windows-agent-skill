@@ -3,13 +3,15 @@ import SwiftUI
 @main
 struct LittleLockApp: App {
     @StateObject private var store = LockStore()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(store)
-                .onOpenURL { url in
-                    store.handle(url: url)
+                .onChange(of: scenePhase) { phase in
+                    // Re-apply the shield the moment a timed unlock has lapsed.
+                    if phase == .active { store.reconcileShield() }
                 }
         }
     }
@@ -19,18 +21,12 @@ struct RootView: View {
     @EnvironmentObject var store: LockStore
 
     var body: some View {
-        ZStack {
+        Group {
             if store.setupDone {
                 HomeView()
             } else {
                 SetupView()
             }
-
-            if let id = store.pendingAppID, let app = CatalogApp.by(id: id) {
-                BlockedView(app: app)
-                    .transition(.opacity)
-            }
         }
-        .animation(.easeInOut(duration: 0.2), value: store.pendingAppID)
     }
 }
