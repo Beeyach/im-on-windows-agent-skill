@@ -30,15 +30,16 @@ app is signed by an account that can hold the Family Controls entitlement
 cd ios && ./make_unsigned_ipa.sh
 ```
 
-Upload `OpalTest-unsigned.ipa` to Signulous, sign, install **over** the
+Upload `LittleLock-unsigned.ipa` to Signulous, sign, install **over** the
 existing app (never delete it — same bundle id `com.personal.opaltest` keeps
-your data across every re-sign).
+your data across every re-sign; the bundle id keeps its original spelling on
+purpose and forever, even though everything else is named LittleLock now).
 
 ## Files
 
 - `project.yml` — XcodeGen definition (registers the `littlelock://` URL
   scheme the automations call)
-- `OpalTest/` — SwiftUI sources: `Store.swift` (state + Pocketbook palette),
+- `LittleLock/` — SwiftUI sources: `Store.swift` (state + Pocketbook palette),
   `LockMark.swift` (the kawaii padlock), `HomeView`, `BlockedView`,
   `KeypadView`, `PickerView`, `SetupView`, `EntitlementTestView`
 - `make_unsigned_ipa.sh` — builds the IPA with the entitlement ad-hoc-baked

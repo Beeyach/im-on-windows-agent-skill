@@ -1,18 +1,18 @@
-name: OpalTest
+name: LittleLock
 options:
   deploymentTarget:
     iOS: "16.0"
 targets:
-  OpalTest:
+  LittleLock:
     type: application
     platform: iOS
     deploymentTarget: "16.0"
     sources:
-      - OpalTest
+      - LittleLock
     entitlements:
-      path: OpalTest/OpalTest.entitlements
+      path: LittleLock/LittleLock.entitlements
     info:
-      path: OpalTest/Info.plist
+      path: LittleLock/Info.plist
       properties:
         CFBundleDisplayName: Little Lock
         UILaunchScreen: {}
@@ -23,7 +23,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.personal.opaltest
-        MARKETING_VERSION: "0.2.0"
+        MARKETING_VERSION: "0.2.1"
         CURRENT_PROJECT_VERSION: "1"
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1"

@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct OpalTestApp: App {
+struct LittleLockApp: App {
     @StateObject private var store = LockStore()
 
     var body: some Scene {
