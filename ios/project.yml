@@ -1,0 +1,30 @@
+name: LittleLock
+options:
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    # Fill in Bill's Apple Developer Team ID (Developer portal → Membership),
+    # or just pick his team in Xcode's Signing & Capabilities tab.
+    DEVELOPMENT_TEAM: ""
+targets:
+  LittleLock:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - LittleLock
+    entitlements:
+      path: LittleLock/LittleLock.entitlements
+    info:
+      path: LittleLock/Info.plist
+      properties:
+        CFBundleDisplayName: Little Lock
+        UILaunchScreen: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.personal.opaltest
+        MARKETING_VERSION: "0.3.0"
+        CURRENT_PROJECT_VERSION: "1"
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"

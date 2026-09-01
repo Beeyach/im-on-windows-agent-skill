@@ -5,3 +5,8 @@ __pycache__/
 .venv/
 dist/
 build/
+
+# iOS (OpalTest) generated/build outputs
+ios/*.xcodeproj/
+ios/Payload/
+ios/*.ipa
