@@ -43,7 +43,7 @@ struct ContentView: View {
                     }
                 }
             }
-            .navigationTitle("OpalTest")
+            .navigationTitle("Little Lock")
             .familyActivityPicker(isPresented: $pickerPresented, selection: $selection)
             .onChange(of: selection) { saveSelection($0) }
             .onAppear {

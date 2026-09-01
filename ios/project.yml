@@ -14,7 +14,7 @@ targets:
     info:
       path: OpalTest/Info.plist
       properties:
-        CFBundleDisplayName: OpalTest
+        CFBundleDisplayName: Little Lock
         UILaunchScreen: {}
     settings:
       base:
